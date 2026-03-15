@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>System PE Scheduler</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --navy:     #0d1f3c;
+    --blue:     #1a4080;
+    --mid-blue: #2563a8;
+    --accent:   #3b82d4;
+    --sky:      #dbeafe;
+    --light-sky:#eff6ff;
+    --grey-100: #f1f5f9;
+    --grey-200: #e2e8f0;
+    --grey-400: #94a3b8;
+    --grey-600: #475569;
+    --grey-800: #1e293b;
+    --white:    #ffffff;
+    --success:  #16a34a;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'IBM Plex Sans', sans-serif;
+    background: var(--grey-100);
+    color: var(--grey-800);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px;
+  }
+
+  /* TOP BADGE */
+  .top-badge {
+    font-size: 11px; font-weight: 700; letter-spacing: 2px;
+    text-transform: uppercase; color: var(--accent);
+    background: var(--light-sky); border: 1px solid var(--sky);
+    padding: 5px 14px; border-radius: 20px;
+    margin-bottom: 20px;
+  }
+
+  /* HERO */
+  .hero { text-align: center; margin-bottom: 52px; }
+  .hero-title {
+    font-size: 38px; font-weight: 700; color: var(--navy);
+    line-height: 1.15; letter-spacing: -.5px;
+  }
+  .hero-title span { color: var(--accent); }
+  .hero-sub {
+    font-size: 15px; color: var(--grey-400); margin-top: 10px;
+    font-weight: 400; max-width: 460px; line-height: 1.6;
+  }
+
+  /* CARDS GRID */
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; max-width: 860px; width: 100%; }
+
+  .card {
+    background: var(--white);
+    border: 1.5px solid var(--grey-200);
+    border-radius: 14px;
+    padding: 28px 26px 24px;
+    display: flex; flex-direction: column;
+    gap: 0;
+    transition: transform .18s, box-shadow .18s, border-color .18s;
+    cursor: pointer;
+    text-decoration: none;
+    color: inherit;
+    position: relative;
+    overflow: hidden;
+  }
+  .card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    border-radius: 14px 14px 0 0;
+    background: var(--grey-200);
+    transition: background .18s;
+  }
+  .card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 12px 32px rgba(13,31,60,.1);
+    border-color: var(--sky);
+  }
+  .card:hover::before { background: linear-gradient(90deg, var(--mid-blue), var(--accent)); }
+
+  .card-icon {
+    width: 44px; height: 44px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 20px; margin-bottom: 16px;
+    flex-shrink: 0;
+  }
+  .icon-blue   { background: var(--light-sky); }
+  .icon-indigo { background: #ede9fe; }
+  .icon-teal   { background: #ccfbf1; }
+
+  .card-num {
+    font-size: 10px; font-weight: 700; letter-spacing: 1.2px;
+    text-transform: uppercase; color: var(--grey-400); margin-bottom: 6px;
+  }
+  .card-title {
+    font-size: 17px; font-weight: 700; color: var(--navy);
+    margin-bottom: 8px; line-height: 1.2;
+  }
+  .card-desc {
+    font-size: 13px; color: var(--grey-400); line-height: 1.6;
+    flex: 1;
+  }
+
+  .card-features {
+    display: flex; flex-direction: column; gap: 5px;
+    margin-top: 16px; padding-top: 16px;
+    border-top: 1px solid var(--grey-100);
+  }
+  .feat {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 12px; color: var(--grey-600);
+  }
+  .feat-dot {
+    width: 5px; height: 5px; border-radius: 50%;
+    background: var(--accent); flex-shrink: 0;
+  }
+
+  .card-cta {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin-top: 20px; padding: 9px 16px;
+    background: var(--mid-blue); color: var(--white);
+    border-radius: 7px; font-size: 13px; font-weight: 600;
+    transition: background .15s; align-self: flex-start;
+  }
+  .card:hover .card-cta { background: var(--blue); }
+
+  /* FOOTER */
+  .footer {
+    margin-top: 48px; text-align: center;
+    font-size: 12px; color: var(--grey-400);
+    line-height: 1.7;
+  }
+  .footer strong { color: var(--grey-600); }
+
+  /* STATS ROW */
+  .stats {
+    display: flex; gap: 32px; margin-bottom: 48px;
+    justify-content: center;
+  }
+  .stat { text-align: center; }
+  .stat-num {
+    font-size: 24px; font-weight: 700; color: var(--navy);
+    font-family: 'IBM Plex Mono', monospace;
+  }
+  .stat-label { font-size: 11px; color: var(--grey-400); text-transform: uppercase; letter-spacing: .8px; margin-top: 2px; }
+  .stat-sep { width: 1px; background: var(--grey-200); }
+</style>
+</head>
+<body>
+
+  <div class="top-badge">System PE · Job Scheduler</div>
+
+  <div class="hero">
+    <div class="hero-title">Manage Jobs.<br/><span>Assign. Track. Deliver.</span></div>
+    <div class="hero-sub">A lightweight job scheduling tool for managers to assign work, monitor progress, and track deadlines across engineering teams.</div>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-num">3</div>
+      <div class="stat-label">Pages</div>
+    </div>
+    <div class="stat-sep"></div>
+    <div class="stat">
+      <div class="stat-num">2</div>
+      <div class="stat-label">Departments</div>
+    </div>
+    <div class="stat-sep"></div>
+    <div class="stat">
+      <div class="stat-num">12</div>
+      <div class="stat-label">Sample Jobs</div>
+    </div>
+    <div class="stat-sep"></div>
+    <div class="stat">
+      <div class="stat-num">4</div>
+      <div class="stat-label">Engineers</div>
+    </div>
+  </div>
+
+  <div class="cards">
+
+    <!-- Job Assignment -->
+    <a class="card" href="job-assignment.html">
+      <div class="card-icon icon-blue">✦</div>
+      <div class="card-num">Page 01</div>
+      <div class="card-title">Job Assignment</div>
+      <div class="card-desc">Select jobs, pick an engineer by availability, and schedule work on an interactive calendar.</div>
+      <div class="card-features">
+        <div class="feat"><span class="feat-dot"></span>Multi-job selection</div>
+        <div class="feat"><span class="feat-dot"></span>Availability calendar</div>
+        <div class="feat"><span class="feat-dot"></span>Engineer ranked by free hours</div>
+        <div class="feat"><span class="feat-dot"></span>Accept / Request Change flow</div>
+      </div>
+      <div class="card-cta">Open Page →</div>
+    </a>
+
+    <!-- All Jobs -->
+    <a class="card" href="all-jobs.html">
+      <div class="card-icon icon-indigo">☰</div>
+      <div class="card-num">Page 02</div>
+      <div class="card-title">All Jobs</div>
+      <div class="card-desc">Browse all jobs with filters, sort by due date, and see criticality at a glance.</div>
+      <div class="card-features">
+        <div class="feat"><span class="feat-dot"></span>Due By column with countdown</div>
+        <div class="feat"><span class="feat-dot"></span>🔴🟠🟡🟢 Criticality icons</div>
+        <div class="feat"><span class="feat-dot"></span>Filter by status, dept, vendor</div>
+        <div class="feat"><span class="feat-dot"></span>Sortable columns</div>
+      </div>
+      <div class="card-cta">Open Page →</div>
+    </a>
+
+    <!-- Job Tracking -->
+    <a class="card" href="job-tracking.html">
+      <div class="card-icon icon-teal">◷</div>
+      <div class="card-num">Page 03</div>
+      <div class="card-title">Job Tracking</div>
+      <div class="card-desc">Look up any job by number and see its full timeline — from creation to completion.</div>
+      <div class="card-features">
+        <div class="feat"><span class="feat-dot"></span>5-stage vertical timeline</div>
+        <div class="feat"><span class="feat-dot"></span>Animated spine progress</div>
+        <div class="feat"><span class="feat-dot"></span>Expandable stage details</div>
+        <div class="feat"><span class="feat-dot"></span>Job details side panel</div>
+      </div>
+      <div class="card-cta">Open Page →</div>
+    </a>
+
+  </div>
+
+  <div class="footer">
+    <strong>System PE Scheduler</strong> · UI Design Prototype<br/>
+    Built with HTML, CSS &amp; JavaScript · No frameworks · No dependencies
+  </div>
+
+</body>
+</html>

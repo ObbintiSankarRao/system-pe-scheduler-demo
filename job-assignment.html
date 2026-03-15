@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>System PE Scheduler — Job Assignment</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --navy:      #0d1f3c;
+    --blue:      #1a4080;
+    --mid-blue:  #2563a8;
+    --accent:    #3b82d4;
+    --sky:       #dbeafe;
+    --light-sky: #eff6ff;
+    --grey-100:  #f1f5f9;
+    --grey-200:  #e2e8f0;
+    --grey-400:  #94a3b8;
+    --grey-600:  #475569;
+    --grey-800:  #1e293b;
+    --white:     #ffffff;
+    --success:   #16a34a;
+    --warning:   #d97706;
+    --danger:    #dc2626;
+    --sidebar-w: 240px;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'IBM Plex Sans', sans-serif; background: var(--grey-100); color: var(--grey-800); min-height: 100vh; display: flex; }
+
+  /* SIDEBAR */
+  .sidebar { width: var(--sidebar-w); background: var(--navy); display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; z-index: 100; }
+  .sidebar-brand { padding: 24px 20px 20px; border-bottom: 1px solid rgba(255,255,255,.08); }
+  .brand-tag { font-size: 10px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+  .brand-name { font-size: 15px; font-weight: 700; color: var(--white); line-height: 1.3; }
+  .sidebar-nav { padding: 16px 0; flex: 1; }
+  .nav-section-label { font-size: 10px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; color: var(--grey-400); padding: 12px 20px 6px; }
+  .nav-item { display: flex; align-items: center; gap: 10px; padding: 10px 20px; color: rgba(255,255,255,.6); font-size: 13.5px; font-weight: 500; cursor: pointer; transition: background .15s, color .15s; border-left: 3px solid transparent; }
+  .nav-item:hover { background: rgba(255,255,255,.05); color: var(--white); }
+  .nav-item.active { background: rgba(59,130,212,.15); color: var(--white); border-left-color: var(--accent); }
+  .nav-item .icon { font-size: 16px; width: 18px; text-align: center; }
+  .sidebar-user { padding: 16px 20px; border-top: 1px solid rgba(255,255,255,.08); display: flex; align-items: center; gap: 10px; }
+  .user-avatar { width: 34px; height: 34px; background: var(--mid-blue); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--white); flex-shrink: 0; }
+  .user-info .user-name { font-size: 13px; font-weight: 600; color: var(--white); }
+  .user-info .user-role { font-size: 11px; color: var(--grey-400); margin-top: 1px; }
+
+  .main { margin-left: var(--sidebar-w); flex: 1; display: flex; flex-direction: column; min-height: 100vh; }
+  .topbar { background: var(--white); border-bottom: 1px solid var(--grey-200); padding: 0 32px; height: 60px; display: flex; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 50; }
+  .breadcrumb { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--grey-400); }
+  .breadcrumb .current { color: var(--grey-800); font-weight: 600; }
+  .topbar-right { display: flex; align-items: center; gap: 12px; }
+  .badge-notif { position: relative; cursor: pointer; width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; border-radius: 8px; background: var(--grey-100); font-size: 16px; }
+  .badge-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; background: var(--danger); border-radius: 50%; border: 2px solid var(--white); }
+  .content { padding: 28px 32px; flex: 1; }
+  .page-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 24px; }
+  .page-title { font-size: 22px; font-weight: 700; color: var(--navy); }
+  .page-subtitle { font-size: 13px; color: var(--grey-400); margin-top: 3px; }
+
+  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 9px 18px; border-radius: 7px; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; font-weight: 600; cursor: pointer; border: none; transition: all .15s; }
+  .btn-primary { background: var(--mid-blue); color: var(--white); }
+  .btn-primary:hover { background: var(--blue); }
+  .btn-ghost { background: var(--grey-100); color: var(--grey-600); border: 1px solid var(--grey-200); }
+  .btn-ghost:hover { background: var(--grey-200); }
+  .btn-danger { background: #fee2e2; color: var(--danger); }
+  .btn-success { background: #dcfce7; color: var(--success); }
+
+  .steps { display: flex; align-items: center; background: var(--white); border: 1px solid var(--grey-200); border-radius: 10px; padding: 0 24px; margin-bottom: 24px; height: 62px; }
+  .step { display: flex; align-items: center; gap: 10px; padding: 0 20px 0 0; flex: 1; position: relative; }
+  .step:not(:last-child)::after { content: ''; position: absolute; right: 0; top: 50%; transform: translateY(-50%); width: 1px; height: 28px; background: var(--grey-200); }
+  .step-num { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+  .step.done .step-num { background: var(--success); color: var(--white); }
+  .step.active .step-num { background: var(--mid-blue); color: var(--white); }
+  .step.pending .step-num { background: var(--grey-200); color: var(--grey-400); }
+  .step-label { font-size: 12.5px; font-weight: 600; }
+  .step.done .step-label { color: var(--success); }
+  .step.active .step-label { color: var(--mid-blue); }
+  .step.pending .step-label { color: var(--grey-400); }
+
+  .card { background: var(--white); border: 1px solid var(--grey-200); border-radius: 10px; overflow: hidden; margin-bottom: 20px; }
+  .card-header { padding: 14px 20px; border-bottom: 1px solid var(--grey-200); display: flex; align-items: center; justify-content: space-between; background: var(--light-sky); }
+  .card-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--blue); display: flex; align-items: center; gap: 7px; }
+  .card-body { padding: 20px; }
+
+  .field-label { font-size: 12px; font-weight: 600; color: var(--grey-600); text-transform: uppercase; letter-spacing: .8px; display: block; margin-bottom: 5px; }
+  .select-wrap { position: relative; }
+  .select-wrap select { width: 100%; padding: 9px 36px 9px 12px; border: 1.5px solid var(--grey-200); border-radius: 7px; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; color: var(--grey-800); background: var(--white); appearance: none; cursor: pointer; transition: border-color .15s; }
+  .select-wrap select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(59,130,212,.12); }
+  .select-arrow { position: absolute; right: 11px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--grey-400); font-size: 11px; }
+  .date-input { padding: 8px 12px; border: 1.5px solid var(--grey-200); border-radius: 7px; font-family: 'IBM Plex Sans', sans-serif; font-size: 13px; color: var(--grey-800); width: 100%; }
+  .date-input:focus { outline: none; border-color: var(--accent); }
+  .multi-select-hint { font-size: 11px; color: var(--grey-400); background: var(--grey-100); border: 1px solid var(--grey-200); border-radius: 5px; padding: 4px 10px; white-space: nowrap; }
+
+  .job-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; border: 1.5px solid transparent; }
+  .chip-blue.selected { background: var(--mid-blue); color: var(--white); border-color: var(--mid-blue); }
+  .chip-close { font-size: 10px; opacity: .6; }
+
+  .job-detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .job-detail-panel { border: 1.5px solid var(--grey-200); border-radius: 8px; overflow: hidden; }
+  .job-detail-panel-header { background: var(--navy); padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; }
+  .job-detail-panel-title { font-size: 12px; font-weight: 700; color: var(--white); }
+  .badge { font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 20px; }
+  .badge-urgent { background: #fee2e2; color: var(--danger); }
+  .badge-new { background: #fef3c7; color: #92400e; }
+  .job-detail-panel-body { padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .detail-row { display: flex; gap: 8px; font-size: 12.5px; }
+  .detail-key { color: var(--grey-400); font-weight: 500; min-width: 90px; flex-shrink: 0; }
+  .detail-val { color: var(--grey-800); font-weight: 600; }
+  .detail-block { font-size: 12px; color: var(--grey-600); line-height: 1.6; background: var(--grey-100); border-radius: 6px; padding: 8px 10px; }
+
+  .eng-filter-row { display: flex; gap: 12px; margin-bottom: 16px; align-items: flex-end; flex-wrap: wrap; }
+  .filter-group { display: flex; flex-direction: column; gap: 4px; }
+  .eng-table { width: 100%; border-collapse: collapse; }
+  .eng-table th { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--grey-400); padding: 8px 12px; text-align: left; border-bottom: 2px solid var(--grey-200); background: var(--grey-100); }
+  .eng-table td { padding: 10px 12px; font-size: 13px; border-bottom: 1px solid var(--grey-100); vertical-align: middle; }
+  .eng-table tr:hover td { background: var(--light-sky); }
+  .eng-table tr.eng-selected td { background: #dbeafe; }
+  .eng-table tr.eng-selected td:first-child { border-left: 3px solid var(--accent); }
+  .avail-bar-wrap { display: flex; align-items: center; gap: 8px; }
+  .avail-bar-bg { flex: 1; height: 6px; border-radius: 3px; background: var(--grey-200); overflow: hidden; min-width: 60px; }
+  .avail-bar-fill { height: 100%; border-radius: 3px; }
+  .fill-high { background: var(--success); }
+  .fill-mid { background: var(--warning); }
+  .fill-low { background: var(--danger); }
+  .avail-hours { font-size: 11px; font-weight: 700; color: var(--grey-600); white-space: nowrap; }
+  .rank-badge { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; font-size: 11px; font-weight: 700; }
+  .rank-1 { background: #fef3c7; color: #92400e; }
+  .rank-2 { background: #e0e7ff; color: #3730a3; }
+  .rank-3 { background: #f1f5f9; color: var(--grey-600); }
+  .rank-n { background: var(--grey-100); color: var(--grey-400); }
+  .dept-pill { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 20px; background: var(--sky); color: var(--mid-blue); }
+  .dept-pill-elec { background: #ede9fe; color: #6d28d9; }
+  .radio-sel { width: 16px; height: 16px; cursor: pointer; accent-color: var(--mid-blue); }
+
+  /* ── CALENDAR ── */
+  .cal-outer { overflow-x: auto; }
+  .cal-engineer-row { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; padding-bottom: 14px; border-bottom: 1px solid var(--grey-200); }
+  .cal-eng-avatar { width: 38px; height: 38px; border-radius: 50%; background: var(--mid-blue); display: flex; align-items: center; justify-content: center; font-weight: 700; color: var(--white); font-size: 14px; flex-shrink: 0; }
+  .cal-eng-name { font-size: 14px; font-weight: 700; color: var(--navy); }
+  .cal-eng-sub { font-size: 12px; color: var(--grey-400); }
+  .view-toggle { display: flex; border: 1.5px solid var(--grey-200); border-radius: 7px; overflow: hidden; }
+  .view-btn { padding: 6px 14px; font-size: 12px; font-weight: 600; background: var(--white); color: var(--grey-400); border: none; cursor: pointer; font-family: 'IBM Plex Sans', sans-serif; transition: all .15s; }
+  .view-btn.active { background: var(--mid-blue); color: var(--white); }
+
+  /* grid: label col + N day cols */
+  .cal-grid { display: flex; flex-direction: column; gap: 3px; min-width: 540px; }
+  .cal-row-g { display: flex; gap: 3px; align-items: stretch; }
+  .cal-label-cell { width: 80px; flex-shrink: 0; font-size: 11px; font-weight: 600; color: var(--grey-400); display: flex; align-items: center; padding-right: 4px; }
+  .cal-day-col { flex: 1; min-width: 52px; }
+
+  /* span bar */
+  .span-bar-row { height: 22px; display: flex; align-items: center; }
+  .span-bar-inner { position: relative; width: 100%; height: 22px; display: flex; align-items: center; }
+  .span-bar-line { position: absolute; top: 50%; left: 0; right: 0; height: 2px; }
+  .span-bar-cap { position: absolute; top: 50%; width: 2px; height: 10px; transform: translateY(-50%); }
+  .span-bar-cap.left { left: 0; }
+  .span-bar-cap.right { right: 0; }
+  .span-bar-text { position: relative; z-index: 1; font-size: 10px; font-weight: 700; background: var(--white); padding: 0 3px; font-family: 'IBM Plex Mono', monospace; white-space: nowrap; margin: auto; }
+
+  /* col header */
+  .col-hdr-cell { text-align: center; font-size: 10px; font-weight: 700; color: var(--grey-400); text-transform: uppercase; letter-spacing: .4px; padding: 3px 0 5px; border-bottom: 2px solid var(--grey-200); }
+  .col-hdr-cell.today { color: var(--mid-blue); border-bottom-color: var(--mid-blue); }
+
+  /* data cells */
+  .cal-cell { border-radius: 5px; padding: 5px 2px; text-align: center; font-size: 11px; font-weight: 700; border: 1.5px solid transparent; cursor: pointer; transition: filter .1s; line-height: 1.2; }
+  .cal-cell:hover { filter: brightness(.92); }
+  .cal-cell.free { background: #dcfce7; color: #15803d; border-color: #bbf7d0; }
+  .cal-cell.partial { background: #fef3c7; color: #b45309; border-color: #fde68a; }
+  .cal-cell.busy { background: #fee2e2; color: var(--danger); border-color: #fecaca; }
+  .cal-cell.other-job { background: var(--sky); color: var(--mid-blue); border-color: #bfdbfe; }
+  .cal-cell.assign-active { background: var(--mid-blue); color: var(--white); border-color: var(--blue); padding: 2px; }
+  .cal-cell.add-cell { background: var(--grey-100); border: 1.5px dashed var(--grey-200); color: var(--grey-400); }
+  .cal-cell-sub { font-size: 9px; font-weight: 500; margin-top: 1px; opacity: .75; }
+  .assign-input { width: 100%; border: none; background: transparent; color: var(--white); text-align: center; font-size: 12px; font-weight: 700; font-family: 'IBM Plex Mono', monospace; outline: none; padding: 1px 0; }
+  .assign-input::placeholder { color: rgba(255,255,255,.5); font-size: 10px; }
+
+  .cal-legend { display: flex; gap: 14px; margin-top: 14px; flex-wrap: wrap; }
+  .leg-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--grey-600); }
+  .leg-dot { width: 10px; height: 10px; border-radius: 3px; }
+
+  /* summary grid */
+  .summary-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .summary-kv { display: flex; flex-direction: column; gap: 2px; }
+  .summary-k { font-size: 11px; color: var(--grey-400); text-transform: uppercase; letter-spacing: .7px; font-weight: 600; }
+  .summary-v { font-size: 13.5px; font-weight: 700; color: var(--navy); }
+
+  .action-bar { display: flex; align-items: center; justify-content: space-between; background: var(--white); border: 1px solid var(--grey-200); border-radius: 10px; padding: 16px 24px; margin-bottom: 20px; }
+  .action-summary { font-size: 13px; color: var(--grey-600); }
+  .action-summary strong { color: var(--navy); }
+  .action-btns { display: flex; gap: 10px; }
+
+  .assigned-table { width: 100%; border-collapse: collapse; }
+  .assigned-table th { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .8px; color: var(--grey-400); padding: 8px 14px; text-align: left; border-bottom: 2px solid var(--grey-200); background: var(--grey-100); }
+  .assigned-table td { padding: 10px 14px; font-size: 13px; border-bottom: 1px solid var(--grey-100); }
+  .status-pill { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 20px; }
+  .status-pending { background: #fef3c7; color: #92400e; }
+  .status-accepted { background: #dcfce7; color: #15803d; }
+  .status-change { background: #ede9fe; color: #6d28d9; }
+
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--grey-200); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-tag">System PE</div>
+    <div class="brand-name">Job Scheduler</div>
+  </div>
+  <nav class="sidebar-nav">
+    <div class="nav-section-label">Overview</div>
+    <div class="nav-item"><span class="icon">▦</span> Dashboard</div>
+    <div class="nav-section-label">Jobs</div>
+    <div class="nav-item active"><span class="icon">✦</span> Job Assignment</div>
+    <div class="nav-item"><span class="icon">☰</span> All Jobs</div>
+    <div class="nav-item"><span class="icon">◷</span> Job Tracking</div>
+    <div class="nav-section-label">Team</div>
+    <div class="nav-item"><span class="icon">◉</span> Engineers</div>
+    <div class="nav-section-label">Reports</div>
+    <div class="nav-item"><span class="icon">◈</span> Workload Report</div>
+    <div class="nav-item"><span class="icon">⚙</span> Settings</div>
+  </nav>
+  <div class="sidebar-user">
+    <div class="user-avatar">AM</div>
+    <div class="user-info">
+      <div class="user-name">Alex Manager</div>
+      <div class="user-role">System Manager</div>
+    </div>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<main class="main">
+  <header class="topbar">
+    <div class="breadcrumb">
+      <span>Jobs</span><span style="margin:0 4px;color:var(--grey-400)">›</span><span class="current">Job Assignment</span>
+    </div>
+    <div class="topbar-right">
+      <div class="badge-notif">🔔<span class="badge-dot"></span></div>
+      <button class="btn btn-primary">＋ New Job</button>
+    </div>
+  </header>
+
+  <div class="content">
+
+    <div class="page-header">
+      <div>
+        <div class="page-title">Job Assignment</div>
+        <div class="page-subtitle">Select a job and assign it to an available engineer</div>
+      </div>
+    </div>
+
+    <!-- STEPS -->
+    <div class="steps">
+      <div class="step done"><div class="step-num">✓</div><div class="step-label">Select Job</div></div>
+      <div class="step active"><div class="step-num">2</div><div class="step-label">Pick Engineer</div></div>
+      <div class="step pending"><div class="step-num">3</div><div class="step-label">Set Availability</div></div>
+      <div class="step pending"><div class="step-num">4</div><div class="step-label">Confirm &amp; Assign</div></div>
+    </div>
+
+    <!-- ═══ STEP 1 ═══ -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">⬡ &nbsp;Step 1 — Select Job(s)</div>
+        <span class="multi-select-hint">Multi-select enabled</span>
+      </div>
+      <div class="card-body">
+        <div style="display:flex;align-items:flex-end;gap:12px;margin-bottom:14px">
+          <div>
+            <label class="field-label">Job Number</label>
+            <div class="select-wrap" style="width:180px">
+              <select>
+                <option value="">— Select —</option>
+                <option selected>1041</option>
+                <option>1042</option>
+                <option>1043</option>
+                <option>1044</option>
+                <option>1045</option>
+              </select>
+              <span class="select-arrow">▾</span>
+            </div>
+          </div>
+          <button class="btn btn-ghost" style="font-size:12px;margin-bottom:1px">+ Add Another</button>
+        </div>
+
+        <div class="job-chips">
+          <span class="chip chip-blue selected">1041 <span class="chip-close">✕</span></span>
+          <span class="chip chip-blue selected">1042 <span class="chip-close">✕</span></span>
+        </div>
+
+        <div class="job-detail-grid">
+          <div class="job-detail-panel">
+            <div class="job-detail-panel-header">
+              <span class="job-detail-panel-title">Job No. 1041</span>
+            </div>
+            <div class="job-detail-panel-body">
+              <div class="detail-row"><span class="detail-key">Title</span><span class="detail-val">Pump Overhaul – Unit 3</span></div>
+              <div class="detail-row"><span class="detail-key">Vendor</span><span class="detail-val">Walmart</span></div>
+              <div>
+                <div class="detail-key" style="margin-bottom:4px">Expectations</div>
+                <div class="detail-block">Full bearing replacement, seal inspection and pressure test sign-off. Vendor rep on-site Day 1. Compliance report required within 48 hrs.</div>
+              </div>
+            </div>
+          </div>
+          <div class="job-detail-panel">
+            <div class="job-detail-panel-header">
+              <span class="job-detail-panel-title">Job No. 1042</span>
+            </div>
+            <div class="job-detail-panel-body">
+              <div class="detail-row"><span class="detail-key">Title</span><span class="detail-val">Switchgear Inspection – Bldg B</span></div>
+              <div class="detail-row"><span class="detail-key">Vendor</span><span class="detail-val">Aldi</span></div>
+              <div>
+                <div class="detail-key" style="margin-bottom:4px">Expectations</div>
+                <div class="detail-block">Panel inspection per NFPA 70E. Arc flash safety protocol must be followed. Submit arc flash report within 2 days of completion.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ═══ STEP 2 ═══ -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">◉ &nbsp;Step 2 — Select Engineer</div>
+        <span style="font-size:11px;color:var(--grey-400)">Sorted by most availability</span>
+      </div>
+      <div class="card-body">
+        <div class="eng-filter-row">
+          <div class="filter-group" style="min-width:180px">
+            <label class="field-label">Department</label>
+            <div class="select-wrap">
+              <select>
+                <option>All Departments</option>
+                <option selected>Mechanical</option>
+                <option>Electrical</option>
+              </select>
+              <span class="select-arrow">▾</span>
+            </div>
+          </div>
+          <div class="filter-group" style="min-width:130px">
+            <label class="field-label">View Range</label>
+            <div class="select-wrap">
+              <select>
+                <option selected>Weekly</option>
+                <option>Monthly</option>
+              </select>
+              <span class="select-arrow">▾</span>
+            </div>
+          </div>
+          <div class="filter-group" style="min-width:140px">
+            <label class="field-label">From</label>
+            <input type="date" class="date-input" value="2025-03-16"/>
+          </div>
+          <div class="filter-group" style="min-width:140px">
+            <label class="field-label">To</label>
+            <input type="date" class="date-input" value="2025-03-22"/>
+          </div>
+          <button class="btn btn-ghost" style="align-self:flex-end">↺ Reset</button>
+        </div>
+
+        <table class="eng-table">
+          <thead>
+            <tr>
+              <th style="width:36px"></th>
+              <th style="width:36px">Rank</th>
+              <th>Engineer</th>
+              <th>Department &amp; Designation</th>
+              <th>Active Jobs</th>
+              <th>Availability</th>
+              <th style="width:90px"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="eng-selected">
+              <td><input type="radio" class="radio-sel" name="eng" checked/></td>
+              <td><span class="rank-badge rank-1">1</span></td>
+              <td><div style="font-weight:700">Ravi Shankar</div><div style="font-size:11px;color:var(--grey-400)">ravi.s@syspe.com</div></td>
+              <td><span class="dept-pill">Mechanical</span><div style="font-size:11px;color:var(--grey-600);margin-top:3px">Senior Design Engineer</div></td>
+              <td style="font-size:12px;color:var(--grey-600)">2 active</td>
+              <td><div class="avail-bar-wrap"><div class="avail-bar-bg"><div class="avail-bar-fill fill-high" style="width:80%"></div></div><span class="avail-hours">32 hrs free</span></div></td>
+              <td><button class="btn btn-success" style="padding:5px 10px;font-size:11px">✓ Selected</button></td>
+            </tr>
+            <tr>
+              <td><input type="radio" class="radio-sel" name="eng"/></td>
+              <td><span class="rank-badge rank-2">2</span></td>
+              <td><div style="font-weight:700">Priya Nair</div><div style="font-size:11px;color:var(--grey-400)">priya.n@syspe.com</div></td>
+              <td><span class="dept-pill">Mechanical</span><div style="font-size:11px;color:var(--grey-600);margin-top:3px">Design Engineer</div></td>
+              <td style="font-size:12px;color:var(--grey-600)">3 active</td>
+              <td><div class="avail-bar-wrap"><div class="avail-bar-bg"><div class="avail-bar-fill fill-mid" style="width:50%"></div></div><span class="avail-hours">20 hrs free</span></div></td>
+              <td><button class="btn btn-ghost" style="padding:5px 10px;font-size:11px">Select</button></td>
+            </tr>
+            <tr>
+              <td><input type="radio" class="radio-sel" name="eng"/></td>
+              <td><span class="rank-badge rank-3">3</span></td>
+              <td><div style="font-weight:700">Arjun Mehta</div><div style="font-size:11px;color:var(--grey-400)">arjun.m@syspe.com</div></td>
+              <td><span class="dept-pill dept-pill-elec">Electrical</span><div style="font-size:11px;color:var(--grey-600);margin-top:3px">Senior Design Engineer</div></td>
+              <td style="font-size:12px;color:var(--grey-600)">3 active</td>
+              <td><div class="avail-bar-wrap"><div class="avail-bar-bg"><div class="avail-bar-fill fill-mid" style="width:38%"></div></div><span class="avail-hours">15 hrs free</span></div></td>
+              <td><button class="btn btn-ghost" style="padding:5px 10px;font-size:11px">Select</button></td>
+            </tr>
+            <tr>
+              <td><input type="radio" class="radio-sel" name="eng"/></td>
+              <td><span class="rank-badge rank-n">4</span></td>
+              <td><div style="font-weight:700">Sara Ahmed</div><div style="font-size:11px;color:var(--grey-400)">sara.a@syspe.com</div></td>
+              <td><span class="dept-pill">Mechanical</span><div style="font-size:11px;color:var(--grey-600);margin-top:3px">Design Engineer</div></td>
+              <td style="font-size:12px;color:var(--grey-600)">5 active</td>
+              <td><div class="avail-bar-wrap"><div class="avail-bar-bg"><div class="avail-bar-fill fill-low" style="width:18%"></div></div><span class="avail-hours">7 hrs free</span></div></td>
+              <td><button class="btn btn-ghost" style="padding:5px 10px;font-size:11px">Select</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ═══ STEP 3: CALENDAR ═══ -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">◷ &nbsp;Step 3 — Availability Calendar: Ravi Shankar</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div class="view-toggle">
+            <button class="view-btn active" id="btnWeekly" onclick="setViewMode('weekly')">Weekly</button>
+            <button class="view-btn" id="btnMonthly" onclick="setViewMode('monthly')">Monthly</button>
+          </div>
+          <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px" onclick="shiftPeriod(-1)">‹ Prev</button>
+          <span style="font-size:12px;font-weight:600;color:var(--navy);min-width:160px;text-align:center" id="periodLabel"></span>
+          <button class="btn btn-ghost" style="padding:5px 10px;font-size:11px" onclick="shiftPeriod(1)">Next ›</button>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="cal-engineer-row">
+          <div class="cal-eng-avatar">RS</div>
+          <div>
+            <div class="cal-eng-name">Ravi Shankar</div>
+            <div class="cal-eng-sub">Mechanical · Senior Design Engineer · 32 hrs free this week</div>
+          </div>
+        </div>
+        <div class="cal-outer">
+          <div class="cal-grid" id="calGrid"></div>
+        </div>
+        <div class="cal-legend">
+          <div class="leg-item"><div class="leg-dot" style="background:#dcfce7;border:1px solid #bbf7d0"></div>Free (8 hrs)</div>
+          <div class="leg-item"><div class="leg-dot" style="background:#fef3c7;border:1px solid #fde68a"></div>Partial</div>
+          <div class="leg-item"><div class="leg-dot" style="background:#fee2e2;border:1px solid #fecaca"></div>Busy / Occupied</div>
+          <div class="leg-item"><div class="leg-dot" style="background:var(--sky);border:1px solid #bfdbfe"></div>Other Job</div>
+          <div class="leg-item"><div class="leg-dot" style="background:var(--mid-blue)"></div>This Assignment (click ＋ to enter hrs)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Assignment Summary -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">✦ &nbsp;Assignment Summary</div>
+      </div>
+      <div class="card-body">
+        <div class="summary-grid">
+          <div class="summary-kv"><span class="summary-k">Job(s)</span><span class="summary-v">1041, 1042</span></div>
+          <div class="summary-kv"><span class="summary-k">Engineer</span><span class="summary-v">Ravi Shankar</span></div>
+          <div class="summary-kv"><span class="summary-k">Department</span><span class="summary-v">Mechanical</span></div>
+          <div class="summary-kv"><span class="summary-k">Designation</span><span class="summary-v">Senior Design Engineer</span></div>
+          <div class="summary-kv"><span class="summary-k">Assigned Dates</span><span class="summary-v" id="sumDates">Mar 16 – Mar 19</span></div>
+          <div class="summary-kv"><span class="summary-k">Total Assigned Hrs</span><span class="summary-v" id="sumHours">16 hrs</span></div>
+        </div>
+        <div style="margin-top:14px;font-size:12px;color:var(--grey-400);background:var(--grey-100);border-radius:6px;padding:10px 12px;line-height:1.6">
+          ⚠ After assigning, the engineer must <strong>Accept</strong> or <strong>Request a Change</strong>. You will be notified once they respond.
+        </div>
+      </div>
+    </div>
+
+    <!-- ACTION BAR -->
+    <div class="action-bar">
+      <div class="action-summary">
+        Assigning <strong>Jobs 1041 &amp; 1042</strong> → <strong>Ravi Shankar</strong> &nbsp;·&nbsp; Mechanical, Senior Design Engineer
+      </div>
+      <div class="action-btns">
+        <button class="btn btn-danger">✕ &nbsp;Discard</button>
+        <button class="btn btn-ghost">← Back</button>
+        <button class="btn btn-primary">Assign Job →</button>
+      </div>
+    </div>
+
+    <!-- RECENTLY ASSIGNED -->
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title">☰ &nbsp;Recently Assigned — Awaiting Response</div>
+        <span style="font-size:11px;color:var(--grey-400)">Engineers Accept or Request Change</span>
+      </div>
+      <div class="card-body" style="padding:0">
+        <table class="assigned-table">
+          <thead>
+            <tr>
+              <th>Job No.</th>
+              <th>Title</th>
+              <th>Vendor</th>
+              <th>Assigned To</th>
+              <th>Dept &amp; Designation</th>
+              <th>Sent On</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--mid-blue);font-weight:600">1039</td>
+              <td style="font-weight:600">Valve Inspection – Line 4</td>
+              <td style="font-size:12px;color:var(--grey-600)">Walmart Inc.</td>
+              <td>Priya Nair</td>
+              <td><span class="dept-pill">Mechanical</span><div style="font-size:11px;color:var(--grey-600);margin-top:2px">Design Engineer</div></td>
+              <td style="font-size:12px;color:var(--grey-400)">Mar 14, 2025</td>
+              <td><span class="status-pill status-accepted">✓ Accepted</span></td>
+              <td><button class="btn btn-ghost" style="padding:4px 10px;font-size:11px">View</button></td>
+            </tr>
+            <tr>
+              <td style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--mid-blue);font-weight:600">1040</td>
+              <td style="font-weight:600">Generator Service Check</td>
+              <td style="font-size:12px;color:var(--grey-600)">Cummins India</td>
+              <td>Arjun Mehta</td>
+              <td><span class="dept-pill dept-pill-elec">Electrical</span><div style="font-size:11px;color:var(--grey-600);margin-top:2px">Senior Design Engineer</div></td>
+              <td style="font-size:12px;color:var(--grey-400)">Mar 15, 2025</td>
+              <td><span class="status-pill status-pending">⏳ Pending</span></td>
+              <td><button class="btn btn-ghost" style="padding:4px 10px;font-size:11px">Remind</button></td>
+            </tr>
+            <tr>
+              <td style="font-family:'IBM Plex Mono',monospace;font-size:12px;color:var(--mid-blue);font-weight:600">1038</td>
+              <td style="font-weight:600">Cooling Tower Flush</td>
+              <td style="font-size:12px;color:var(--grey-600)">Thermax Ltd.</td>
+              <td>Sara Ahmed</td>
+              <td><span class="dept-pill">Mechanical</span><div style="font-size:11px;color:var(--grey-600);margin-top:2px">Design Engineer</div></td>
+              <td style="font-size:12px;color:var(--grey-400)">Mar 13, 2025</td>
+              <td><span class="status-pill status-change">↩ Change Requested</span></td>
+              <td><button class="btn btn-primary" style="padding:4px 10px;font-size:11px">Review</button></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+  </div>
+</main>
+
+<script>
+// ──────────────────────────────────────────────
+// Calendar State
+// ──────────────────────────────────────────────
+let viewMode = 'weekly'; // 'weekly' | 'monthly'
+let baseDate = new Date(2025, 2, 16); // March 16, 2025
+
+// Per-engineer schedule seed
+// occupied[dayOffset] = hours already booked from 8-hr day (0–8)
+// jobSpans: array of { label, startOffset, endOffset }
+const schedule = {
+  occupied: { 0:2, 1:2, 2:8, 3:2, 4:4, 5:0, 6:0 },
+  spans: [
+    { label: 'Job 1038', startOffset: 0, endOffset: 3, color: '#2563a8' },
+    { label: 'Job 1039', startOffset: 4, endOffset: 4, color: '#2563a8' },
+  ]
+};
+
+// assignHrs[dayOffset] = number | null
+let assignHrs = { 0:4, 1:4, 3:4, 4:4 };
+
+// ──────────────────────────────────────────────
+function getOccupied(offset) { return schedule.occupied[offset] || 0; }
+function getDays() {
+  if (viewMode === 'weekly') return 7;
+  // days in the month of baseDate
+  return new Date(baseDate.getFullYear(), baseDate.getMonth() + 1, 0).getDate();
+}
+function getStartDate() {
+  if (viewMode === 'weekly') {
+    // start of week (Mon)
+    const d = new Date(baseDate);
+    const day = d.getDay(); // 0=Sun
+    const diff = (day === 0) ? -6 : 1 - day;
+    d.setDate(d.getDate() + diff);
+    return d;
+  } else {
+    return new Date(baseDate.getFullYear(), baseDate.getMonth(), 1);
+  }
+}
+function fmtDate(d) {
+  return d.toLocaleDateString('en-GB', { day:'numeric', month:'short' });
+}
+function updatePeriodLabel() {
+  const start = getStartDate();
+  const days = getDays();
+  const end = new Date(start); end.setDate(end.getDate() + days - 1);
+  if (viewMode === 'weekly') {
+    document.getElementById('periodLabel').textContent = fmtDate(start) + ' – ' + fmtDate(end) + ', ' + start.getFullYear();
+  } else {
+    document.getElementById('periodLabel').textContent = start.toLocaleDateString('en-GB', { month:'long', year:'numeric' });
+  }
+}
+function setViewMode(v) {
+  viewMode = v;
+  document.getElementById('btnWeekly').classList.toggle('active', v === 'weekly');
+  document.getElementById('btnMonthly').classList.toggle('active', v === 'monthly');
+  renderCal();
+}
+function shiftPeriod(dir) {
+  if (viewMode === 'weekly') baseDate.setDate(baseDate.getDate() + dir * 7);
+  else baseDate.setMonth(baseDate.getMonth() + dir);
+  renderCal();
+}
+
+// ──────────────────────────────────────────────
+function renderCal() {
+  updatePeriodLabel();
+  const days = getDays();
+  const startDate = getStartDate();
+  const DAYS_SHORT = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+  const today = new Date(2025, 2, 16);
+
+  // Build day info array
+  const dayInfos = [];
+  for (let i = 0; i < days; i++) {
+    const d = new Date(startDate); d.setDate(d.getDate() + i);
+    const isToday = d.toDateString() === today.toDateString();
+    const isWeekend = d.getDay() === 0 || d.getDay() === 6;
+    dayInfos.push({ d, i, isToday, isWeekend });
+  }
+
+  let html = '';
+
+  // ── Row: Other job span bars ──
+  // For each span, map startOffset/endOffset to column indices (matching days shown)
+  const spanBarMap = new Array(days).fill(null); // which span covers each col?
+  schedule.spans.forEach(sp => {
+    for (let c = sp.startOffset; c <= sp.endOffset && c < days; c++) {
+      if (!spanBarMap[c]) spanBarMap[c] = sp;
+    }
+  });
+
+  html += buildSpanRow('Other Jobs', spanBarMap, days, '#2563a8', 'var(--mid-blue)');
+
+  // ── Row: This assignment span bar ──
+  const assignBarMap = new Array(days).fill(null);
+  let anyAssign = false;
+  for (let i = 0; i < days; i++) {
+    if (assignHrs[i] != null) { assignBarMap[i] = { label: 'Jobs 1041 & 1042' }; anyAssign = true; }
+  }
+  html += buildSpanRow('Assigning', assignBarMap, days, 'var(--accent)', 'var(--accent)');
+
+  // ── Column headers ──
+  html += `<div class="cal-row-g">`;
+  html += `<div class="cal-label-cell"></div>`;
+  dayInfos.forEach(({ d, isToday }) => {
+    const dayName = d.toLocaleDateString('en-GB', { weekday:'short' }).slice(0,3);
+    html += `<div class="cal-day-col"><div class="col-hdr-cell${isToday ? ' today' : ''}">${dayName}<br/><span style="font-size:12px;font-weight:700">${d.getDate()}</span></div></div>`;
+  });
+  html += `</div>`;
+
+  // ── Row: Other Jobs (hours) ──
+  html += `<div class="cal-row-g">`;
+  html += `<div class="cal-label-cell" style="color:var(--mid-blue)">Other Jobs</div>`;
+  dayInfos.forEach(({ i, isWeekend }) => {
+    const occ = getOccupied(i);
+    if (isWeekend && occ === 0) {
+      html += `<div class="cal-day-col"><div class="cal-cell free weekend"><div>—</div></div></div>`;
+    } else if (occ >= 8) {
+      html += `<div class="cal-day-col"><div class="cal-cell busy"><div>${occ}</div><div class="cal-cell-sub">hrs</div></div></div>`;
+    } else if (occ > 0) {
+      html += `<div class="cal-day-col"><div class="cal-cell other-job"><div>${occ}</div><div class="cal-cell-sub">hrs</div></div></div>`;
+    } else {
+      html += `<div class="cal-day-col"><div class="cal-cell free"><div>—</div></div></div>`;
+    }
+  });
+  html += `</div>`;
+
+  // ── Row: Free Hours ──
+  html += `<div class="cal-row-g">`;
+  html += `<div class="cal-label-cell">Free Hrs</div>`;
+  dayInfos.forEach(({ i, isWeekend }) => {
+    const occ = getOccupied(i);
+    const free = Math.max(0, 8 - occ);
+    if (isWeekend) {
+      html += `<div class="cal-day-col"><div class="cal-cell free weekend"><div>8</div><div class="cal-cell-sub">hrs</div></div></div>`;
+    } else if (free === 0) {
+      html += `<div class="cal-day-col"><div class="cal-cell busy"><div>0</div><div class="cal-cell-sub">hrs</div></div></div>`;
+    } else if (free < 4) {
+      html += `<div class="cal-day-col"><div class="cal-cell partial"><div>${free}</div><div class="cal-cell-sub">hrs</div></div></div>`;
+    } else {
+      html += `<div class="cal-day-col"><div class="cal-cell free"><div>${free}</div><div class="cal-cell-sub">hrs</div></div></div>`;
+    }
+  });
+  html += `</div>`;
+
+  // ── Row: This Assignment (interactive) ──
+  html += `<div class="cal-row-g">`;
+  html += `<div class="cal-label-cell" style="color:var(--mid-blue);font-weight:700">This Job</div>`;
+  dayInfos.forEach(({ i }) => {
+    const val = assignHrs[i];
+    if (val != null) {
+      html += `<div class="cal-day-col"><div class="cal-cell assign-active">
+        <input class="assign-input" type="number" min="1" max="8" value="${val}"
+          title="Hours for this day"
+          onchange="setAssignHrs(${i}, this.value)"
+          onclick="event.stopPropagation()"/>
+        <div class="cal-cell-sub">hrs</div>
+      </div></div>`;
+    } else {
+      html += `<div class="cal-day-col"><div class="cal-cell add-cell" onclick="addAssignDay(${i})" title="Click to assign hours on this day"><div style="font-size:13px">＋</div></div></div>`;
+    }
+  });
+  html += `</div>`;
+
+  document.getElementById('calGrid').innerHTML = html;
+  updateSummary();
+}
+
+function buildSpanRow(rowLabel, barMap, days, lineColor, textColor) {
+  let html = `<div class="cal-row-g">`;
+  html += `<div class="cal-label-cell" style="font-size:10px;color:${textColor};font-weight:700">${rowLabel}</div>`;
+
+  let i = 0;
+  while (i < days) {
+    const sp = barMap[i];
+    if (sp) {
+      // find length of this span
+      let end = i;
+      while (end + 1 < days && barMap[end + 1] === sp) end++;
+      const spanCols = end - i + 1;
+      html += `<div class="cal-day-col" style="flex:${spanCols};min-width:${52 * spanCols + 3 * (spanCols-1)}px">
+        <div class="span-bar-row">
+          <div class="span-bar-inner">
+            <div class="span-bar-line" style="background:${lineColor}"></div>
+            <div class="span-bar-cap left" style="background:${lineColor}"></div>
+            <div class="span-bar-cap right" style="background:${lineColor}"></div>
+            <div class="span-bar-text" style="color:${textColor}">${sp.label}</div>
+          </div>
+        </div>
+      </div>`;
+      i = end + 1;
+    } else {
+      html += `<div class="cal-day-col"><div class="span-bar-row"></div></div>`;
+      i++;
+    }
+  }
+  html += `</div>`;
+  return html;
+}
+
+function addAssignDay(idx) {
+  assignHrs[idx] = 4;
+  renderCal();
+  setTimeout(() => {
+    const inputs = document.querySelectorAll('.assign-input');
+    const keys = Object.keys(assignHrs).filter(k => assignHrs[k] != null).map(Number).sort((a,b)=>a-b);
+    const pos = keys.indexOf(idx);
+    if (inputs[pos]) inputs[pos].focus();
+  }, 30);
+}
+
+function setAssignHrs(idx, val) {
+  const n = parseInt(val);
+  assignHrs[idx] = (!isNaN(n) && n > 0) ? Math.min(8, n) : null;
+  updateSummary();
+}
+
+function updateSummary() {
+  const keys = Object.keys(assignHrs).filter(k => assignHrs[k] != null).map(Number).sort((a,b)=>a-b);
+  const total = keys.reduce((s,k) => s + assignHrs[k], 0);
+  document.getElementById('sumHours').textContent = total + ' hrs';
+  if (keys.length > 0) {
+    const start = getStartDate();
+    const s = new Date(start); s.setDate(s.getDate() + keys[0]);
+    const e = new Date(start); e.setDate(e.getDate() + keys[keys.length-1]);
+    document.getElementById('sumDates').textContent = fmtDate(s) + ' – ' + fmtDate(e);
+  }
+}
+
+// init
+renderCal();
+</script>
+</body>
+</html>
